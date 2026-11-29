@@ -302,10 +302,11 @@ export default function TeamRegistrationPage() {
       let uploadedLogoUrl: string | null = null;
       if (logoFile) {
         const logoUpload = await uploadAsset(logoFile, 'teams', cleanShortName);
-        if (logoUpload.error) {
-          throw new Error(`Team Logo upload failed: ${logoUpload.error}`);
+        if (logoUpload.url) {
+          uploadedLogoUrl = logoUpload.url;
+        } else if (logoUpload.error) {
+          console.warn('Team logo could not be saved, proceeding with team creation:', logoUpload.error);
         }
-        uploadedLogoUrl = logoUpload.url;
       }
 
       // 2. Insert Team into Supabase
@@ -380,7 +381,14 @@ export default function TeamRegistrationPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       console.error(err);
-      setSubmitError(err?.message || 'Registration failed. Please check your connection and try again.');
+      const msg = err?.message || '';
+      if (msg.toLowerCase().includes('failed to fetch')) {
+        setSubmitError(
+          '⚠️ Connection to Supabase failed ("Failed to fetch"). Your Supabase project is currently PAUSED due to inactivity. Please log in to https://supabase.com/dashboard and click "Restore project" to reactivate it!'
+        );
+      } else {
+        setSubmitError(msg || 'Registration failed. Please check your connection and try again.');
+      }
     } finally {
       setSubmitting(false);
     }
