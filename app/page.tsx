@@ -14,6 +14,9 @@ import {
   Loader2,
   ArrowRight,
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  ListOrdered,
   Lock,
   Info,
 } from 'lucide-react';
@@ -264,6 +267,18 @@ export default function TeamRegistrationPage() {
     );
   };
 
+  // Reorder player in batting lineup
+  const movePlayer = (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= players.length) return;
+    setPlayers((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
+  };
+
   // Final Submit
   const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -353,11 +368,12 @@ export default function TeamRegistrationPage() {
         localStorage.setItem('cricket_fiesta_team_years', JSON.stringify(stored));
       } catch {}
 
-      // 3. Insert simple players (only name and role)
-      const playerRowsToInsert = validPlayers.map((p) => ({
+      // 3. Insert players with explicit batting order (jersey_number = 1, 2, 3...)
+      const playerRowsToInsert = validPlayers.map((p, idx) => ({
         team_id: teamId,
         name: p.name.trim(),
         role: p.role,
+        jersey_number: idx + 1,
         photo_url: null,
       }));
 
@@ -861,6 +877,19 @@ export default function TeamRegistrationPage() {
               </span>
             </div>
 
+            {/* Batting Order Notice Banner */}
+            <div className="p-3.5 rounded-2xl border-2 border-amber-300 bg-amber-50/90 text-amber-950 text-xs flex items-start gap-2.5 shadow-2xs">
+              <ListOrdered className="w-4 h-4 flex-shrink-0 text-amber-700 mt-0.5" />
+              <div className="space-y-0.5">
+                <span className="font-extrabold block text-amber-950">
+                  Important: Add Players in Your Official Batting Order!
+                </span>
+                <span className="text-amber-900 block leading-relaxed">
+                  Enter members in the exact order they will bat (<strong>#1 &amp; #2 Openers</strong>, then #3, #4...). The live scoreboard uses this exact order so players never get mixed up during the match.
+                </span>
+              </div>
+            </div>
+
             {/* Players Table / Rows */}
             <div className="space-y-3">
               {players.map((p, idx) => (
@@ -868,18 +897,47 @@ export default function TeamRegistrationPage() {
                   key={p.id}
                   className="p-3.5 sm:p-4 rounded-2xl border border-blue-100 bg-white hover:border-blue-300 transition shadow-sm space-y-2.5"
                 >
-                  {/* Top Bar inside Player Card: Number, Role Selector (compact), and Remove Button */}
+                  {/* Top Bar inside Player Card: Batting Order Number, Role Selector, Reorder & Remove */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center flex-shrink-0">
+                      <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center flex-shrink-0">
                         {idx + 1}
                       </span>
-                      <span className="text-xs font-bold text-blue-950">
-                        Player #{idx + 1}
+                      <span className="text-xs font-extrabold text-blue-950">
+                        Batting #{idx + 1}
                       </span>
+                      {idx < 2 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Opener
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      {/* Reorder Up/Down Buttons */}
+                      {players.length > 1 && (
+                        <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => movePlayer(idx, 'up')}
+                            className="p-1 text-slate-600 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-30 transition"
+                            title="Move Up in Batting Order"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === players.length - 1}
+                            onClick={() => movePlayer(idx, 'down')}
+                            className="p-1 text-slate-600 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-30 transition border-l border-slate-200"
+                            title="Move Down in Batting Order"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
                       {/* Compact Role Selector */}
                       <div className="flex items-center gap-1.5">
                         <label className="text-[11px] font-semibold text-slate-500 hidden sm:inline">Role:</label>

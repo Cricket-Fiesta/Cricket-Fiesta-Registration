@@ -1,7 +1,7 @@
 {
   "id": "default",
-  "is_open": false,
+  "is_open": true,
   "required_player_count": 11,
   "close_message": "Team registration for Cricket Fiesta 27 is currently closed by the tournament administrators.",
-  "updated_at": "2026-11-29T09:43:27.298Z"
+  "updated_at": "2026-12-09T06:37:47.339Z"
 }
