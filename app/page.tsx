@@ -898,8 +898,8 @@ export default function TeamRegistrationPage() {
                   className="p-3.5 sm:p-4 rounded-2xl border border-blue-100 bg-white hover:border-blue-300 transition shadow-sm space-y-2.5"
                 >
                   {/* Top Bar inside Player Card: Batting Order Number, Role Selector, Reorder & Remove */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center flex-shrink-0">
                         {idx + 1}
                       </span>
@@ -913,10 +913,10 @@ export default function TeamRegistrationPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 sm:gap-2">
+                    <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:flex-nowrap sm:justify-end">
                       {/* Reorder Up/Down Buttons */}
                       {players.length > 1 && (
-                        <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
+                        <div className="flex flex-shrink-0 items-center border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
                           <button
                             type="button"
                             disabled={idx === 0}
@@ -939,12 +939,12 @@ export default function TeamRegistrationPage() {
                       )}
 
                       {/* Compact Role Selector */}
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-shrink-0 items-center gap-1.5">
                         <label className="text-[11px] font-semibold text-slate-500 hidden sm:inline">Role:</label>
                         <select
                           value={p.role}
                           onChange={(e) => updatePlayerField(p.id, 'role', e.target.value)}
-                          className="px-2.5 py-1 sm:py-1.5 rounded-lg border border-blue-200 text-xs font-bold text-blue-800 bg-blue-50/80 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+                          className="max-w-full px-2.5 py-1 sm:py-1.5 rounded-lg border border-blue-200 text-xs font-bold text-blue-800 bg-blue-50/80 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
                         >
                           <option value="Batsman">Batsman</option>
                           <option value="Bowler">Bowler</option>
@@ -958,7 +958,8 @@ export default function TeamRegistrationPage() {
                         <button
                           type="button"
                           onClick={() => handleRemovePlayer(p.id)}
-                          className="p-1 text-slate-400 hover:text-red-600 rounded-lg transition"
+                          aria-label={`Remove player ${idx + 1}`}
+                          className="flex-shrink-0 p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition"
                           title="Remove Player"
                         >
                           <Trash2 className="w-4 h-4" />
