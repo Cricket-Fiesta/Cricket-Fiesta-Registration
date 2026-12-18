@@ -37,5 +37,6 @@ export interface RegistrationSettings {
   is_open: boolean;
   required_player_count: number;
   close_message?: string;
+  match_day?: string | null;
   updated_at?: string;
 }

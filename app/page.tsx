@@ -12,6 +12,7 @@ import {
   Trash2,
   Trophy,
   Loader2,
+  Clock3,
   ArrowRight,
   ArrowLeft,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
 import { supabase } from '@/lib/supabaseClient';
 import { uploadAsset } from '@/lib/storage';
 import TeamLogo from '@/components/TeamLogo';
+import PlayerAvatar from '@/components/PlayerAvatar';
 
 const PRESET_COLORS = [
   { name: 'Royal Blue', hex: '#1d4ed8' },
@@ -43,10 +45,132 @@ const ACADEMIC_YEARS = [
   'Staff / Alumni',
 ];
 
+const PLAYER_AVATARS = [1, 2, 3, 4, 5, 6];
+
 interface SimplePlayer {
   id: string;
   name: string;
   role: 'Batsman' | 'Bowler' | 'All-Rounder' | 'Wicket-Keeper';
+  avatarId: number;
+}
+
+interface TeamFixture {
+  id: string;
+  match_number: number | null;
+  team_a_id: string | null;
+  team_b_id: string | null;
+  match_date: string;
+  venue: string | null;
+}
+
+type TeamMatchStatus = 'idle' | 'loading' | 'ready' | 'none' | 'error';
+
+function MatchCountdownPanel({
+  match,
+  status,
+  isTeamMatch,
+  isMatchDay,
+  now,
+}: {
+  match: TeamFixture | null;
+  status: TeamMatchStatus;
+  isTeamMatch: boolean;
+  isMatchDay: boolean;
+  now: number;
+}) {
+  if (status === 'idle') return null;
+
+  const matchTimestamp = match ? Date.parse(match.match_date) : NaN;
+  const remainingMs = Number.isFinite(matchTimestamp)
+    ? Math.max(matchTimestamp - now, 0)
+    : 0;
+  const countdownUnits = [
+    { label: 'Days', value: Math.floor(remainingMs / 86_400_000) },
+    { label: 'Hours', value: Math.floor((remainingMs / 3_600_000) % 24) },
+    { label: 'Minutes', value: Math.floor((remainingMs / 60_000) % 60) },
+    { label: 'Seconds', value: Math.floor((remainingMs / 1_000) % 60) },
+  ];
+
+  return (
+    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-950 via-blue-950 to-blue-800 p-5 text-white shadow-lg sm:p-6">
+      <div className="flex items-center justify-center gap-2 text-cyan-200">
+        <Clock3 className="h-5 w-5" />
+        <span className="text-xs font-black uppercase tracking-[0.24em] sm:text-sm">
+          Ready to Battle
+        </span>
+      </div>
+
+      {status === 'loading' && (
+        <div className="mt-4 flex items-center justify-center gap-2 text-sm text-blue-100">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Checking the next match schedule...
+        </div>
+      )}
+
+      {status === 'ready' && match && (
+        <>
+          <p className="mt-3 text-center text-sm font-semibold text-blue-100">
+            {remainingMs > 0
+              ? isMatchDay
+                ? 'Match Day starts in'
+                : isTeamMatch
+                ? "Your team's next match starts in"
+                : 'The next scheduled match starts in'
+              : 'Match time is here!'}
+          </p>
+          {remainingMs > 0 ? (
+            <div className="mt-4 grid grid-cols-4 gap-2 sm:gap-3">
+              {countdownUnits.map(({ label, value }) => (
+                <div
+                  key={label}
+                  className="rounded-xl border border-white/15 bg-white/10 px-1 py-3 text-center backdrop-blur-sm sm:px-2"
+                >
+                  <div className="text-2xl font-black tabular-nums text-white sm:text-3xl">
+                    {String(value).padStart(2, '0')}
+                  </div>
+                  <div className="mt-1 text-[9px] font-bold uppercase tracking-wider text-cyan-100 sm:text-[10px]">
+                    {label}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-4 text-center text-sm font-bold text-cyan-100">
+              The scheduled start time has arrived.
+            </p>
+          )}
+          <p className="mt-4 text-center text-xs font-medium text-blue-100">
+            {match.match_number ? `Match ${match.match_number} · ` : ''}
+            {new Date(match.match_date).toLocaleString(undefined, {
+              weekday: 'short',
+              day: 'numeric',
+              month: 'short',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
+            {match.venue ? ` · ${match.venue}` : ''}
+          </p>
+          {!isMatchDay && !isTeamMatch && (
+            <p className="mt-2 text-center text-[11px] leading-relaxed text-cyan-100">
+              Your team's fixture may not be assigned yet. This timer shows the next scheduled tournament match.
+            </p>
+          )}
+        </>
+      )}
+
+      {status === 'none' && (
+        <p className="mx-auto mt-3 max-w-md text-center text-sm leading-relaxed text-blue-100">
+          The countdown will appear here as soon as Admin saves an upcoming match date and time.
+        </p>
+      )}
+
+      {status === 'error' && (
+        <p className="mx-auto mt-3 max-w-md text-center text-sm leading-relaxed text-blue-100">
+          We could not load the match schedule. Please refresh the page to try again.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function TeamRegistrationPage() {
@@ -54,6 +178,7 @@ export default function TeamRegistrationPage() {
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState<boolean>(true);
   const [requiredPlayerCount, setRequiredPlayerCount] = useState<number>(11);
+  const [registrationMatchDay, setRegistrationMatchDay] = useState<string | null>(null);
   const [closeMessage, setCloseMessage] = useState<string>(
     'Team registration for Cricket Fiesta 27 is currently closed by the tournament administrators.'
   );
@@ -97,7 +222,7 @@ export default function TeamRegistrationPage() {
 
   // Step 2: Squad / Players (Starts with 1 player, more can be added)
   const [players, setPlayers] = useState<SimplePlayer[]>([
-    { id: 'p-1', name: '', role: 'Batsman' },
+    { id: 'p-1', name: '', role: 'Batsman', avatarId: 1 },
   ]);
 
   // Load Registration Settings from Admin (/api/settings + Supabase fallback)
@@ -110,6 +235,9 @@ export default function TeamRegistrationPage() {
           const data = await res.json();
           if (typeof data.is_open === 'boolean') setIsOpen(data.is_open);
           if (data.required_player_count) setRequiredPlayerCount(data.required_player_count);
+          setRegistrationMatchDay(
+            typeof data.match_day === 'string' && data.match_day ? data.match_day : null
+          );
           if (data.close_message) setCloseMessage(data.close_message);
           loaded = true;
         }
@@ -128,6 +256,9 @@ export default function TeamRegistrationPage() {
           if (data) {
             if (typeof data.is_open === 'boolean') setIsOpen(data.is_open);
             if (data.required_player_count) setRequiredPlayerCount(data.required_player_count);
+            setRegistrationMatchDay(
+              typeof data.match_day === 'string' && data.match_day ? data.match_day : null
+            );
             if (data.close_message) setCloseMessage(data.close_message);
           }
         } catch (err) {
@@ -153,6 +284,11 @@ export default function TeamRegistrationPage() {
           if (payload.new) {
             if (typeof payload.new.is_open === 'boolean') setIsOpen(payload.new.is_open);
             if (payload.new.required_player_count) setRequiredPlayerCount(payload.new.required_player_count);
+            setRegistrationMatchDay(
+              typeof payload.new.match_day === 'string' && payload.new.match_day
+                ? payload.new.match_day
+                : null
+            );
             if (payload.new.close_message) setCloseMessage(payload.new.close_message);
           }
         }
@@ -178,6 +314,108 @@ export default function TeamRegistrationPage() {
     playersCount: number;
     squad: SimplePlayer[];
   } | null>(null);
+  const [nextTeamMatch, setNextTeamMatch] = useState<TeamFixture | null>(null);
+  const [nextMatchIsTeamFixture, setNextMatchIsTeamFixture] = useState(true);
+  const [teamMatchStatus, setTeamMatchStatus] = useState<TeamMatchStatus>('idle');
+  const [countdownNow, setCountdownNow] = useState(Date.now());
+  const submittedTeamId = submittedTeam?.id;
+
+  useEffect(() => {
+    let active = true;
+    let loadingSchedule = false;
+    const loadNextTeamMatch = async (showLoading = false) => {
+      if (loadingSchedule) return;
+      loadingSchedule = true;
+      if (showLoading) setTeamMatchStatus('loading');
+      try {
+        const { data, error } = await supabase
+          .from('matches')
+          .select('id, match_number, team_a_id, team_b_id, match_date, venue')
+          .eq('status', 'upcoming')
+          .gte('match_date', new Date().toISOString())
+          .order('match_date', { ascending: true })
+          .order('match_number', { ascending: true });
+
+        if (!active) return;
+        if (error) {
+          console.error('Failed to load the upcoming match schedule:', error);
+          setNextTeamMatch(null);
+          setTeamMatchStatus('error');
+          return;
+        }
+
+        const scheduledMatches = data || [];
+        const teamMatch = submittedTeamId
+          ? scheduledMatches.find(
+              (match) =>
+                match.team_a_id === submittedTeamId || match.team_b_id === submittedTeamId
+            )
+          : undefined;
+        const matchToCountDown = teamMatch || scheduledMatches[0];
+
+        if (!matchToCountDown) {
+          setNextTeamMatch(null);
+          setTeamMatchStatus('none');
+          return;
+        }
+
+        setNextTeamMatch(matchToCountDown as TeamFixture);
+        setNextMatchIsTeamFixture(Boolean(teamMatch));
+        setTeamMatchStatus('ready');
+      } catch (error) {
+        if (!active) return;
+        console.error('Failed to load the upcoming match schedule:', error);
+        setNextTeamMatch(null);
+        setTeamMatchStatus('error');
+      } finally {
+        loadingSchedule = false;
+      }
+    };
+
+    void loadNextTeamMatch(true);
+    const channel = supabase
+      .channel(`upcoming-match-countdown-${submittedTeamId || 'unregistered'}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'matches' },
+        () => {
+          void loadNextTeamMatch();
+        }
+      )
+      .subscribe();
+    const schedulePollInterval = window.setInterval(() => {
+      void loadNextTeamMatch();
+    }, 3000);
+    const clockInterval = window.setInterval(() => setCountdownNow(Date.now()), 1000);
+
+    return () => {
+      active = false;
+      window.clearInterval(schedulePollInterval);
+      window.clearInterval(clockInterval);
+      void supabase.removeChannel(channel);
+    };
+  }, [submittedTeamId]);
+
+  const registrationMatchDayForCountdown =
+    registrationMatchDay &&
+    Number.isFinite(Date.parse(registrationMatchDay)) &&
+    Date.parse(registrationMatchDay) > countdownNow
+      ? registrationMatchDay
+      : null;
+  const registrationMatchDayFixture: TeamFixture | null = registrationMatchDayForCountdown
+    ? {
+        id: 'registration-match-day',
+        match_number: null,
+        team_a_id: null,
+        team_b_id: null,
+        match_date: registrationMatchDayForCountdown,
+        venue: null,
+      }
+    : null;
+  const countdownMatch = registrationMatchDayFixture || nextTeamMatch;
+  const countdownStatus = registrationMatchDayFixture ? 'ready' : teamMatchStatus;
+  const countdownIsTeamMatch =
+    !registrationMatchDayFixture && nextMatchIsTeamFixture;
 
   // Handle Team Logo selection with strict 3MB validation
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -247,6 +485,7 @@ export default function TeamRegistrationPage() {
         id: newId,
         name: '',
         role: 'Batsman',
+        avatarId: (prev.length % PLAYER_AVATARS.length) + 1,
       },
     ]);
   };
@@ -265,6 +504,12 @@ export default function TeamRegistrationPage() {
     setPlayers((prev) =>
       prev.map((p) => (p.id === id ? { ...p, [field]: value } : p))
     );
+  };
+
+  const updatePlayerAvatar = (id: string, avatarId: number) => {
+    setPlayers((prev) => prev.map((player) => (
+      player.id === id ? { ...player, avatarId } : player
+    )));
   };
 
   // Reorder player in batting lineup
@@ -374,7 +619,7 @@ export default function TeamRegistrationPage() {
         name: p.name.trim(),
         role: p.role,
         jersey_number: idx + 1,
-        photo_url: null,
+        photo_url: `/avatars/player-${p.avatarId}.jpg`,
       }));
 
       const { error: playersError } = await supabase.from('players').insert(playerRowsToInsert);
@@ -422,7 +667,7 @@ export default function TeamRegistrationPage() {
     setLogoPreview(null);
     setLogoError(null);
     setPlayers([
-      { id: 'p-1', name: '', role: 'Batsman' },
+      { id: 'p-1', name: '', role: 'Batsman', avatarId: 1 },
     ]);
     setSubmittedTeam(null);
     setSubmitError(null);
@@ -451,6 +696,14 @@ export default function TeamRegistrationPage() {
                 'Team registration for Cricket Fiesta 27 is currently closed by the tournament administrators.'}
             </p>
           </div>
+
+          <MatchCountdownPanel
+            match={countdownMatch}
+            status={countdownStatus}
+            isTeamMatch={countdownIsTeamMatch}
+            isMatchDay={Boolean(registrationMatchDayFixture)}
+            now={countdownNow}
+          />
 
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
@@ -572,6 +825,14 @@ export default function TeamRegistrationPage() {
           Register your team and submit your squad player lineup
         </p>
       </div>
+
+      <MatchCountdownPanel
+        match={countdownMatch}
+        status={countdownStatus}
+        isTeamMatch={countdownIsTeamMatch}
+        isMatchDay={Boolean(registrationMatchDayFixture)}
+        now={countdownNow}
+      />
 
       {/* Stepper Progress Indicator */}
       <div className="bg-white border border-blue-100 rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2 max-w-md mx-auto">
@@ -979,6 +1240,35 @@ export default function TeamRegistrationPage() {
                       className="w-full px-3.5 py-2.5 rounded-xl border border-blue-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm font-medium bg-slate-50/40 focus:bg-white placeholder:text-slate-400"
                     />
                   </div>
+
+                  <fieldset>
+                    <legend className="mb-2 text-[11px] font-bold text-slate-600">
+                      Choose player avatar
+                    </legend>
+                    <div className="flex flex-wrap gap-2">
+                      {PLAYER_AVATARS.map((avatarId) => (
+                        <button
+                          key={avatarId}
+                          type="button"
+                          aria-label={`Choose avatar ${avatarId} for player ${idx + 1}`}
+                          aria-pressed={p.avatarId === avatarId}
+                          onClick={() => updatePlayerAvatar(p.id, avatarId)}
+                          className={`rounded-full p-0.5 transition focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                            p.avatarId === avatarId
+                              ? 'ring-2 ring-blue-600 ring-offset-2'
+                              : 'opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <PlayerAvatar
+                            name={`Avatar ${avatarId}`}
+                            photoUrl={`/avatars/player-${avatarId}.jpg`}
+                            size={38}
+                            className="border border-white shadow-sm"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
                 </div>
               ))}
             </div>

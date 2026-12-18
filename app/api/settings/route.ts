@@ -10,6 +10,7 @@ interface RegistrationSettingsData {
   is_open: boolean;
   required_player_count: number;
   close_message: string;
+  match_day: string | null;
   updated_at: string;
 }
 
@@ -18,6 +19,7 @@ const DEFAULT_SETTINGS: RegistrationSettingsData = {
   is_open: true,
   required_player_count: 11,
   close_message: 'Team registration for Cricket Fiesta 27 is currently closed by the tournament administrators.',
+  match_day: null,
   updated_at: new Date().toISOString(),
 };
 
@@ -78,6 +80,7 @@ export async function GET() {
         is_open: data.is_open ?? settings.is_open,
         required_player_count: data.required_player_count ?? settings.required_player_count,
         close_message: data.close_message ?? settings.close_message,
+        match_day: 'match_day' in data ? data.match_day : settings.match_day,
         updated_at: data.updated_at ?? new Date().toISOString(),
       };
       writeLocalSettings(settings);
@@ -110,6 +113,12 @@ export async function POST(req: NextRequest) {
         typeof body.close_message === 'string'
           ? body.close_message.trim()
           : current.close_message,
+      match_day:
+        typeof body.match_day === 'string' && body.match_day.trim()
+          ? body.match_day
+          : body.match_day === null
+            ? null
+            : current.match_day,
       updated_at: new Date().toISOString(),
     };
 
